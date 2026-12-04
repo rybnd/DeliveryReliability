@@ -63,3 +63,8 @@ The voting application only accepts one vote per client browser. It does not reg
 This isn't an example of a properly architected perfectly designed distributed app... it's just a simple
 example of the various types of pieces and languages you might see (queues, persistent data, etc), and how to
 deal with them in Docker at a basic level.
+
+
+## Hosted reliability walkthrough
+
+[Open the visual worker-outage simulation](https://rybnd.github.io/DeliveryReliability/). Pause the worker, queue sample votes, and resume it to drain the backlog into the displayed tally. This browser scenario is separate from the real Docker Compose app and does not start containers.

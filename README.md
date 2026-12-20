@@ -68,3 +68,21 @@ deal with them in Docker at a basic level.
 ## Hosted reliability walkthrough
 
 [Open the visual worker-outage simulation](https://rybnd.github.io/DeliveryReliability/). Pause the worker, queue sample votes, and resume it to drain the backlog into the displayed tally. This browser scenario is separate from the real Docker Compose app and does not start containers.
+
+## Reliability and SLOs
+
+Two small tools measure the SLOs in `slo-metrics/availability-slo.yaml`.
+
+- `chaos-scripts/health_probe.py` makes one request and checks status and latency. It exits 1 on failure, so CI fails too.
+- `chaos-scripts/slo_report.py` makes several requests, computes availability and p95 latency, compares them with the targets, and exits 1 on a breach.
+
+Targets: 99.9% availability and p95 latency under 500 ms over a 30-day window.
+
+Run the real measurement against the running app:
+
+```shell
+docker compose up -d
+python3 chaos-scripts/slo_report.py --url http://localhost:8080 --samples 300 --interval 2
+```
+
+The app does not export Prometheus metrics yet. Until it does, the probe is the measurement source, and the `query` fields in the SLO file are the mapping for a future Prometheus setup. The targets are targets: a real 99.9% figure needs 30 days of data.

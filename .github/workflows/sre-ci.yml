@@ -19,16 +19,38 @@ jobs:
           python-version: '3.11'
 
       - name: Install Dependencies
-        run: |
-          pip install pyyaml
+        run: pip install pyyaml
 
       - name: Validate SLO YAML Configurations
         run: |
-          echo "Validating SLO configuration syntax..."
-          python3 -c "import yaml; [yaml.safe_load(open(f)) for f in ['slo-metrics/availability-slo.yaml']]"
-          echo "SLO validation passed successfully."
+          python3 - <<'PY'
+          import yaml
+          with open("slo-metrics/availability-slo.yaml") as handle:
+              data = yaml.safe_load(handle)
+          indicators = data["spec"]["indicators"]
+          assert indicators, "SLO file has no indicators"
+          print(f"SLO validation passed: {len(indicators)} indicators.")
+          PY
 
-      - name: Run Reliability / Health Probe Tests
+      # The probe needs a live endpoint. A local stub proves the probe logic
+      # (status + latency + exit code) without building all five containers.
+      - name: Start stub HTTP service
         run: |
-          echo "Executing mock reliability test suite..."
-          python3 chaos-scripts/health_probe.py || echo "Expected offline mock pass for repository verification."
+          python3 -m http.server 8080 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+
+      - name: Probe must pass on a live service
+        run: python3 chaos-scripts/health_probe.py --url http://127.0.0.1:8080
+
+      - name: SLO report must pass on a live service
+        run: python3 chaos-scripts/slo_report.py --url http://127.0.0.1:8080 --samples 10 --interval 0.1 --json-out ""
+
+      # A probe that always passes is useless, so prove it fails when the
+      # service is down. The step succeeds only when the probe exits non-zero.
+      - name: Probe must fail on a dead endpoint
+        run: |
+          if python3 chaos-scripts/health_probe.py --url http://127.0.0.1:9 --timeout 2; then
+            echo "ERROR: probe passed against a dead endpoint."
+            exit 1
+          fi
+          echo "Probe correctly failed on a dead endpoint."

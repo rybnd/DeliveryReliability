@@ -1,18 +1,35 @@
-apiVersion: sro.example.com/v1
+# Service Level Objectives for the Voting App frontend.
+#
+# How the numbers are measured today: a black-box probe (chaos-scripts/slo_report.py)
+# calls the frontend and records status and latency. The app does not export
+# Prometheus metrics yet, so the probe is the source of truth.
+#
+# The query fields are the Prometheus mapping. They work only after the app
+# exposes http_requests_total and http_request_duration_seconds on /metrics.
+apiVersion: sre.local/v1
 kind: ServiceLevelObjective
 metadata:
-  name: online-boutique-frontend-slo
-  description: "Ensure 99.9% availability and low latency for the core e-commerce frontend"
+  name: voting-app-frontend-slo
+  description: "99.9% availability and p95 under 500 ms for the vote frontend"
 spec:
-  service: frontend
+  service: vote
+  window_days: 30
+  measurement:
+    type: black-box-probe
+    tool: chaos-scripts/slo_report.py
+    target: http://localhost:8080
+    interval_seconds: 30
   indicators:
     - name: availability
-      query: "sum(rate(http_requests_total{status=~'200|300|400'}[5m])) / sum(rate(http_requests_total[5m]))"
       objective: 0.999
+      error_budget: 0.001
+      good_event: "HTTP status below 500"
+      query: "sum(rate(http_requests_total{status!~'5..'}[5m])) / sum(rate(http_requests_total[5m]))"
     - name: latency
+      metric: p95_ms
+      objective: 500
       query: "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))"
-      objective: 0.5 # 95% of requests under 500ms
   alerting:
-    burnRateThresholds:
-      - fastBurn: 14.4 # Alerts if error budget depletes quickly
-      - slowBurn: 6.0
+    burn_rate:
+      fast: 14.4
+      slow: 6.0
